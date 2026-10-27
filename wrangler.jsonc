@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flight-hub",
+  "compatibility_date": "2026-10-01",
+  // Static assets only: `npm run build` writes the site to ./out. Static
+  // assets are free and unlimited on the Workers free plan, and since there is
+  // no Worker script, no request counts toward the 100,000 a day limit.
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

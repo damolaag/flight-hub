@@ -4,47 +4,34 @@ FlightHub is a responsive flight-comparison product focused on surfacing cheap f
 
 ## Stack
 
-- React 19 + TypeScript
-- Next-compatible Vinext application runtime
-- Server API route at `GET /api/flights`
-- CSS + reusable accessible UI primitives
-- Deterministic mock data (no API keys or database required)
+- Next.js 16 + React 19 + TypeScript, built as a static export (`out/`)
+- Hosted on Cloudflare Workers (static assets only, see `wrangler.jsonc`)
+- Flight search runs in the browser from deterministic sample data in `lib/flights.ts`
+- Travel Guides at `/guides`, content in `lib/guides.ts`
+- Google Ad Manager placements in `lib/ads.ts`, slot handling in `components/AdSlot.tsx`, `components/AnchorAd.tsx` and `app/layout.tsx`
 
 ## Run locally
 
-Requirements: Node.js 22.13+ and pnpm 11.
+Requirements: Node.js 22.13+.
 
 ```bash
-pnpm install
-pnpm dev
+npm install
+npm run dev
 ```
 
-Open the local URL shown in the terminal.
-
-For a production build:
+To build and serve the production site the way Cloudflare does:
 
 ```bash
-pnpm build
-pnpm start
+npm run preview
 ```
 
-## Publish from GitHub
+## Deploy
 
-1. Create an empty GitHub repository and upload or push this project.
-2. Import the repository into Vercel, Cloudflare Workers, or another Node-compatible host.
-3. Keep the standard build command (`pnpm build`) and start command (`pnpm start`) unless your host detects them automatically.
+`npm run deploy` builds the site and uploads it with Wrangler. Cloudflare Workers Builds can also deploy from GitHub on every push: build command `npm run build`, deploy command `npx wrangler deploy`.
 
-No environment variables, database, user accounts, or API keys are required for the mock-data version.
+## Search
 
-## Search API
-
-Example request:
-
-```text
-GET /api/flights?from=JFK&to=LHR&departDate=2026-10-12&returnDate=2026-10-20&tripType=roundtrip&sort=price
-```
-
-`sort` accepts `price`, `duration`, or `departure`. Flight options are generated deterministically from the route and dates, so any airport pair in `lib/flights.ts` works without external services.
+The home page reads `?from=` and `?to=` IATA codes, e.g. `/?from=LOS&to=LHR`, which the guides use for their search buttons. Flight options are generated deterministically from the route and dates, so any airport pair in `lib/flights.ts` works without external services.
 
 ## Assumptions
 
@@ -52,4 +39,4 @@ GET /api/flights?from=JFK&to=LHR&departDate=2026-10-12&returnDate=2026-10-20&tri
 - Times are rendered in UTC for consistency in this demonstration.
 - Traveller counts and cabin class update the displayed party total; booking and payment remain outside FlightHub.
 - FlightHub does not collect or store profile or account data in this version.
-- The generated inventory layer is isolated behind the API route so it can later be replaced with a live flight provider.
+- The generated inventory is isolated in `searchFlights()` so it can later be replaced with a live flight provider (for example behind a Worker at `/api/flights`).

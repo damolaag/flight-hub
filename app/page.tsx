@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import {
   AIRPORTS,
+  searchFlights,
   type Airport,
   type FlightLeg,
   type FlightOption,
@@ -44,6 +45,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { AdSlot } from "@/components/AdSlot";
+import { SiteHeader } from "@/components/SiteHeader";
 
 type TripType = "roundtrip" | "oneway";
 type Sort = "price" | "duration" | "departure";
@@ -118,26 +121,6 @@ function formatMoney(usd: number, region: Region) {
     currency: market.currency,
     maximumFractionDigits: 0,
   }).format(usd * market.rate);
-}
-
-function AdSlot({
-  id,
-  format,
-  className = "",
-}: {
-  id: string;
-  format: string;
-  className?: string;
-}) {
-  return (
-    <aside
-      className={`ad-slot ${className}`}
-      aria-label={`Advertisement space ${format}`}
-    >
-      <span>Advertisement</span>
-      <div id={id} className="gpt-ad" />
-    </aside>
-  );
 }
 
 function AirportPicker({
@@ -397,11 +380,17 @@ export default function Home() {
             : "NG";
     const market = REGIONS[detected];
     setRegion(detected);
+    // Links from the travel guides can preset the route, e.g. /?from=LOS&to=LHR.
+    const query = new URLSearchParams(window.location.search);
+    const findAirport = (code: string | null) =>
+      AIRPORTS.find((airport) => airport.code === code?.toUpperCase());
     setFrom(
-      AIRPORTS.find((airport) => airport.code === market.from) ?? AIRPORTS[0],
+      findAirport(query.get("from")) ??
+        findAirport(market.from) ??
+        AIRPORTS[0],
     );
     setTo(
-      AIRPORTS.find((airport) => airport.code === market.to) ?? AIRPORTS[1],
+      findAirport(query.get("to")) ?? findAirport(market.to) ?? AIRPORTS[1],
     );
   }, []);
 
@@ -409,22 +398,25 @@ export default function Home() {
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({
-        from: input.from,
-        to: input.to,
-        departDate: input.departDate,
-        tripType: input.tripType,
-        sort: input.sort,
-      });
-      if (input.tripType === "roundtrip" && input.returnDate)
-        params.set("returnDate", input.returnDate);
-      const response = await fetch(`/api/flights?${params}`);
-      const data = (await response.json()) as {
-        flights?: FlightOption[];
-        error?: string;
+      // Fares come from the built-in sample inventory in lib/flights.ts, so
+      // the search runs in the browser and needs no server. A live provider
+      // can be added later behind a Worker at /api/flights.
+      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+      if (!input.from || !input.to || !datePattern.test(input.departDate))
+        throw new Error("Choose valid airports and a departure date.");
+      if (
+        input.tripType === "roundtrip" &&
+        (!input.returnDate ||
+          !datePattern.test(input.returnDate) ||
+          input.returnDate < input.departDate)
+      )
+        throw new Error("Return date must be on or after the departure date.");
+      const data = {
+        flights: searchFlights({
+          ...input,
+          returnDate: input.tripType === "roundtrip" ? input.returnDate : undefined,
+        }),
       };
-      if (!response.ok)
-        throw new Error(data.error ?? "We could not load flights.");
       const results = data.flights ?? [];
       setFlights(results);
       return { count: results.length, lowestPrice: results[0]?.price ?? null };
@@ -455,7 +447,10 @@ export default function Home() {
     [departDate, from.code, returnDate, runSearch, sort, to.code, tripType],
   );
   useEffect(() => {
-    void search();
+    // Deferred so the first search runs once, after the region and any
+    // route from the URL have been applied.
+    const timer = window.setTimeout(() => void search(), 0);
+    return () => window.clearTimeout(timer);
   }, [search]);
 
   useEffect(() => {
@@ -551,46 +546,27 @@ export default function Home() {
 
   return (
     <main>
-      <header className="site-header">
-        <a className="brand" href="#top" aria-label="FlightHub home">
-          <span>
-            <Plane />
-          </span>
-          flighthub
-        </a>
-        <nav aria-label="Primary">
-          <a className="active" href="#search">
-            Flights
-          </a>
-          <a href="#results">Cheap fares</a>
-          <a href="#support">Help</a>
-        </nav>
-        <div className="header-tools">
-          <label className="region-control">
-            <Globe2 />
-            <span className="sr-only">Region</span>
-            <select
-              value={region}
-              onChange={(event) => changeRegion(event.target.value as Region)}
-            >
-              {(
-                Object.entries(REGIONS) as [Region, (typeof REGIONS)[Region]][]
-              ).map(([code, market]) => (
-                <option key={code} value={code}>
-                  {market.label} · {market.currency}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </header>
+      <SiteHeader active="flights">
+        <label className="region-control">
+          <Globe2 />
+          <span className="sr-only">Region</span>
+          <select
+            value={region}
+            onChange={(event) => changeRegion(event.target.value as Region)}
+          >
+            {(
+              Object.entries(REGIONS) as [Region, (typeof REGIONS)[Region]][]
+            ).map(([code, market]) => (
+              <option key={code} value={code}>
+                {market.label} · {market.currency}
+              </option>
+            ))}
+          </select>
+        </label>
+      </SiteHeader>
 
-      <div className="top-ad-wrap">
-        <AdSlot
-          id="div-gpt-ad-1790265245157-0"
-          format="responsive banner"
-          className="ad-leaderboard"
-        />
+      <div className="ad-wrap ad-wrap-top">
+        <AdSlot slotId="top" />
       </div>
 
       <section className="search-hero" id="top">
@@ -749,11 +725,6 @@ export default function Home() {
       </section>
 
       <div className="monetized-layout">
-        <AdSlot
-          id="div-gpt-ad-1790266549623-0"
-          format="160 × 600"
-          className="ad-rail ad-rail-left"
-        />
         <section className="results-section" id="results">
           {!loading && !error && cheapPicks.length > 0 && (
             <section
@@ -800,6 +771,9 @@ export default function Home() {
               </div>
             </section>
           )}
+          <div className="ad-wrap ad-wrap-mid">
+            <AdSlot slotId="mid" />
+          </div>
           <div className="results-heading">
             <div>
               <p>
@@ -949,29 +923,10 @@ export default function Home() {
             </div>
           </div>
         </section>
-        <AdSlot
-          id="div-gpt-ad-1790265962301-0"
-          format="160 × 600"
-          className="ad-rail ad-rail-right"
-        />
       </div>
-      <div className="bottom-ad-wrap">
-        <AdSlot
-          id="div-gpt-ad-flighthub-before-footer-0"
-          format="responsive banner"
-          className="ad-leaderboard"
-        />
+      <div className="ad-wrap ad-wrap-footer">
+        <AdSlot slotId="footer" />
       </div>
-      <footer id="support">
-        <span>
-          <Plane /> flighthub
-        </span>
-        <p>
-          Compare available fares on FlightHub, then complete your booking
-          securely with the airline or travel provider.
-        </p>
-        <a href="#top">Back to top</a>
-      </footer>
     </main>
   );
 }
