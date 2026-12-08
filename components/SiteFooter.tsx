@@ -30,6 +30,12 @@ export function SiteFooter() {
             ))}
             <Link href="/guides">All guides</Link>
           </div>
+          <div>
+            <strong>Company</strong>
+            <Link href="/contact">Contact us</Link>
+            <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/terms">Terms of Use</Link>
+          </div>
         </nav>
       </div>
       <p className="footer-bottom">
